@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Tier List Maker</title>
+<title>Tier List Maker v1.1</title>
 <style>
 :root{--bg:#f4f5f8;--panel:#fff;--text:#202331;--muted:#74798a;--line:#dfe2e9;--accent:#5865d9}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -19,6 +19,8 @@ input[type=file]{display:none}.muted{color:var(--muted);font-size:12px}.asset-gr
 .asset{width:100px;border:1px solid var(--line);border-radius:10px;padding:6px;background:#fff;touch-action:none;cursor:grab;position:relative}
 .asset img{width:100%;height:76px;object-fit:contain;display:block;background:#f4f5f8;border-radius:6px}
 .asset .name{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:5px 1px 2px}
+.asset .name.hidden{display:none}
+.asset .edit{position:absolute;left:4px;top:4px;padding:3px 6px;background:#25283acc;border-radius:6px}
 .asset .remove{position:absolute;right:4px;top:4px;padding:3px 6px;background:#25283acc;border-radius:6px}
 .tier-list{display:grid;gap:9px}.tier{display:grid;grid-template-columns:105px minmax(0,1fr);min-height:116px;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff}
 .tier-label{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;gap:7px;color:#252525}
@@ -27,7 +29,7 @@ input[type=file]{display:none}.muted{color:var(--muted);font-size:12px}.asset-gr
 .dropzone{padding:9px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px;min-width:0;transition:background .12s}
 .dropzone.over{background:#e9ecff;outline:2px dashed var(--accent);outline-offset:-4px}
 .tier-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
-.dragging{opacity:.35}.empty{color:#9a9eac;font-size:12px;padding:10px}
+.dragging{opacity:.28;transform:scale(.96)}.dropzone.over{background:#dfe5ff;outline:3px dashed var(--accent);outline-offset:-4px}.drag-ghost{position:fixed;z-index:99999;pointer-events:none;width:92px;opacity:.82;transform:translate(-50%,-50%) scale(1.04);filter:drop-shadow(0 8px 12px #0004);border:2px solid var(--accent);border-radius:10px;background:#fff;padding:5px}.drag-ghost img{width:100%;height:65px;object-fit:contain;display:block;background:#f4f5f8;border-radius:5px}.drag-ghost .ghost-name{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;margin-top:3px}.empty{color:#9a9eac;font-size:12px;padding:10px}
 footer{text-align:center;color:var(--muted);font-size:11px;padding:4px 10px 22px}
 @media(max-width:560px){main{padding:10px}.tier{grid-template-columns:76px minmax(0,1fr);min-height:105px}.asset{width:82px}.asset img{height:66px}.tier-label input{max-width:62px}}
 </style>
@@ -42,7 +44,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:4px 10px 22px
 <input id="newName" type="text" placeholder="キャラクター名（任意）" aria-label="キャラクター名">
 <button class="secondary" id="addName">名前だけ追加</button>
 </div>
-<p class="muted">画像は端末内で読み込みます。下の未配置エリアからTierへドラッグしてください。</p>
+<div class="toolbar" style="margin-top:8px"><label class="muted"><input id="showNames" type="checkbox" checked> 名前を画像の下に表示</label></div><p class="muted">画像追加時に表示名を編集できます。空欄にすると名前を表示しません。カードの編集ボタンから後で変更もできます。</p><p class="muted">下の未配置エリアからTierへドラッグしてください。</p>
 <div id="pool" class="asset-grid dropzone" data-tier="-1"><span class="empty">未配置のキャラクターはここに表示されます。</span></div>
 </section>
 <section class="panel">
@@ -65,17 +67,19 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:4px 10px 22px
 <div id="status" class="muted" role="status">準備完了</div>
 </section>
 </main>
-<footer>Tier List Maker · データは原則としてこの端末のブラウザ内に保存されます。</footer>
+<footer>Tier List Maker v1.1 · データは原則としてこの端末のブラウザ内に保存されます。</footer>
 <script>
 const DEFAULT_TIERS=[{name:"SS",color:"#e8a0a0"},{name:"S",color:"#e8bd8b"},{name:"A",color:"#e9d98e"},{name:"B",color:"#a9d5aa"},{name:"C",color:"#a4c6e8"}];
 const KEY="tier-list-maker-v1";
-let state={tiers:DEFAULT_TIERS.map(x=>({...x})),items:[]};
+let state={tiers:DEFAULT_TIERS.map(x=>({...x})),items:[],showNames:true};
+let activeGhost=null;
 const $=id=>document.getElementById(id);
 const status=(s)=>$("status").textContent=s;
-function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.tiers)&&Array.isArray(x.items))state=x}catch(e){}}
+function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.tiers)&&Array.isArray(x.items))state={...state,...x,showNames:x.showNames!==false}}catch(e){} $("showNames").checked=state.showNames!==false;}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(state));status("自動保存しました")}catch(e){status("保存容量を超えました。画像を減らすか、JSONを書き出してください。")}}
 function safe(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function render(){
+ $("showNames").checked=state.showNames!==false;
  $("count").textContent=state.items.length+" 件";
  const pool=$("pool");pool.innerHTML="";
  const unplaced=state.items.filter(x=>x.tier<0||x.tier>=state.tiers.length);
@@ -106,24 +110,49 @@ function makeAsset(item){
  el.addEventListener("dragstart",e=>{e.dataTransfer.setData("text/plain",item.id);el.classList.add("dragging")});
  el.addEventListener("dragend",()=>el.classList.remove("dragging"));
  const img=document.createElement("img");if(item.src)img.src=item.src;else img.style.display="none";
- const nm=document.createElement("div");nm.className="name";nm.textContent=item.name;
- const del=document.createElement("button");del.className="remove";del.textContent="×";del.title="削除";del.addEventListener("click",()=>{if(confirm(item.name+" を削除しますか？")){state.items=state.items.filter(x=>x.id!==item.id);persist();render()}});
- el.append(img,nm,del);
- // Pointer-based movement also supports touch screens.
+ const nm=document.createElement("div");nm.className="name"+(state.showNames===false||!item.name?" hidden":"");nm.textContent=item.name||"";
+ const edit=document.createElement("button");edit.className="edit";edit.textContent="✎";edit.title="表示名を編集";
+ edit.addEventListener("click",e=>{e.stopPropagation();const next=prompt("この画像の表示名（空欄で名前を非表示）",item.name||"");if(next!==null){item.name=next.trim();persist();render()}});
+ const del=document.createElement("button");del.className="remove";del.textContent="×";del.title="削除";del.addEventListener("click",e=>{e.stopPropagation();if(confirm((item.name||"この画像")+" を削除しますか？")){state.items=state.items.filter(x=>x.id!==item.id);persist();render()}});
+ el.append(img,nm,edit,del);
+
+ // iPhone/iPad touch drag: show a translucent floating preview that follows the finger.
+ let startX=0,startY=0,dragging=false;
  el.addEventListener("pointerdown",e=>{
-  if(e.target===del)return;
-  if(e.pointerType==="mouse")return;
-  el.setPointerCapture(e.pointerId);el.dataset.startX=e.clientX;el.dataset.startY=e.clientY;el.dataset.moved="0";
+  if(e.pointerType==="mouse"||e.target===del||e.target===edit)return;
+  startX=e.clientX;startY=e.clientY;dragging=false;
+  el.setPointerCapture(e.pointerId);
  });
  el.addEventListener("pointermove",e=>{
-  if(!el.hasPointerCapture(e.pointerId))return;
-  if(Math.hypot(e.clientX-Number(el.dataset.startX),e.clientY-Number(el.dataset.startY))>9){el.dataset.moved="1";el.style.opacity=".45"}
+  if(e.pointerType==="mouse"||!el.hasPointerCapture(e.pointerId))return;
+  if(!dragging && Math.hypot(e.clientX-startX,e.clientY-startY)>8){
+   dragging=true;el.classList.add("dragging");
+   activeGhost=document.createElement("div");activeGhost.className="drag-ghost";
+   if(item.src){const gi=document.createElement("img");gi.src=item.src;activeGhost.append(gi)}
+   if(state.showNames!==false&&item.name){const gn=document.createElement("div");gn.className="ghost-name";gn.textContent=item.name;activeGhost.append(gn)}
+   document.body.append(activeGhost);
+  }
+  if(dragging){
+   activeGhost.style.left=e.clientX+"px";activeGhost.style.top=e.clientY+"px";
+   document.querySelectorAll(".dropzone").forEach(z=>z.classList.remove("over"));
+   const under=document.elementFromPoint(e.clientX,e.clientY);
+   const zone=under&&under.closest(".dropzone");if(zone)zone.classList.add("over");
+  }
  });
- el.addEventListener("pointerup",e=>{
-  if(!el.hasPointerCapture(e.pointerId))return;
-  el.releasePointerCapture(e.pointerId);el.style.opacity="";
-  if(el.dataset.moved==="1"){const under=document.elementFromPoint(e.clientX,e.clientY);const zone=under&&under.closest(".dropzone");if(zone)move(item.id,Number(zone.dataset.tier))}
- });
+ const finishDrag=e=>{
+  if(e.pointerType==="mouse"||!el.hasPointerCapture(e.pointerId))return;
+  el.releasePointerCapture(e.pointerId);
+  if(dragging){
+   const under=document.elementFromPoint(e.clientX,e.clientY);
+   const zone=under&&under.closest(".dropzone");
+   if(zone)move(item.id,Number(zone.dataset.tier));
+  }
+  if(activeGhost){activeGhost.remove();activeGhost=null}
+  document.querySelectorAll(".dropzone").forEach(z=>z.classList.remove("over"));
+  el.classList.remove("dragging");dragging=false;
+ };
+ el.addEventListener("pointerup",finishDrag);
+ el.addEventListener("pointercancel",e=>{if(activeGhost){activeGhost.remove();activeGhost=null}document.querySelectorAll(".dropzone").forEach(z=>z.classList.remove("over"));el.classList.remove("dragging");dragging=false});
  return el;
 }
 function move(id,tier){const item=state.items.find(x=>x.id===id);if(!item)return;item.tier=tier;persist();render()}
@@ -132,15 +161,19 @@ $("images").addEventListener("change",async e=>{
  for(const file of [...e.target.files]){
   if(!file.type.startsWith("image/"))continue;
   const src=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)});
-  addItem(file.name.replace(/\.[^.]+$/,""),src);
+  const suggested=file.name.replace(/\.[^.]+$/,"");
+  const entered=prompt("画像の表示名を入力してください。空欄にすると名前を表示しません。",suggested);
+  if(entered===null)continue;
+  addItem(entered.trim(),src);
  }
  e.target.value="";
 });
+$("showNames").addEventListener("change",e=>{state.showNames=e.target.checked;persist();render()});
 $("addName").onclick=()=>{const n=$("newName").value.trim();if(!n)return;addItem(n);$("newName").value=""};
 $("addTier").onclick=()=>{const n=$("tierName").value.trim();if(!n)return;state.tiers.push({name:n,color:"#c9c9d8"});$("tierName").value="";persist();render()};
 $("exportJson").onclick=()=>{const blob=new Blob([JSON.stringify(state)],{type:"application/json"});download(blob,"tier-list-data.json");status("JSONを書き出しました")};
-$("importJson").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const x=JSON.parse(await f.text());if(!Array.isArray(x.tiers)||!Array.isArray(x.items))throw Error();state=x;persist();render();status("データを読み込みました")}catch(err){alert("正しいTier表データではありません")}e.target.value=""};
-$("reset").onclick=()=>{if(confirm("Tier表をすべてリセットしますか？ JSONバックアップがない場合、元に戻せません。")){state={tiers:DEFAULT_TIERS.map(x=>({...x})),items:[]};persist();render()}};
+$("importJson").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const x=JSON.parse(await f.text());if(!Array.isArray(x.tiers)||!Array.isArray(x.items))throw Error();state={...state,...x,showNames:x.showNames!==false};persist();render();status("データを読み込みました")}catch(err){alert("正しいTier表データではありません")}e.target.value=""};
+$("reset").onclick=()=>{if(confirm("Tier表をすべてリセットしますか？ JSONバックアップがない場合、元に戻せません。")){state={tiers:DEFAULT_TIERS.map(x=>({...x})),items:[],showNames:true};persist();render()}};
 function download(blob,name){const a=document.createElement("a");const url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
 $("savePng").onclick=async()=>{
  const scale=2,rowH=150,labelW=150,pad=20,gap=3,width=1100;
@@ -157,7 +190,7 @@ $("savePng").onclick=async()=>{
   for(const item of imgs){
    const cardW=105,cardH=125;
    if(item.src){try{const im=await loadImage(item.src);const ratio=Math.min(85/im.width,88/im.height);const w=im.width*ratio,h=im.height*ratio;ctx.drawImage(im,x+(cardW-w)/2,y+5+(88-h)/2,w,h)}catch(e){}}
-   ctx.fillStyle="#25283a";ctx.font="12px sans-serif";ctx.textAlign="center";ctx.fillText(item.name.length>13?item.name.slice(0,12)+"…":item.name,x+cardW/2,y+108);
+   if(state.showNames!==false&&item.name){ctx.fillStyle="#25283a";ctx.font="12px sans-serif";ctx.textAlign="center";ctx.fillText(item.name.length>13?item.name.slice(0,12)+"…":item.name,x+cardW/2,y+108);}
    x+=cardW+5;if(x>width-100)break;
   }
  }
